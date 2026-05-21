@@ -42,5 +42,8 @@ Since this project is completely vanilla, there is zero setup required! No `npm 
 - **Vanilla JavaScript** (Async/Await, DOM Manipulation, native `fetch` API)
 - **rss2json API** (Used to bypass browser CORS restrictions and cleanly parse raw RSS XML feeds into JSON)
 
+## Legal Disclaimer
+This platform only provides headlines and short snippets through officially provided RSS feeds. All content rights belong to their original publishers. This application does not bypass paywalls or scrape protected content. All rights reserved.
 ## 📸 Screenshots
 Published: https://intnewsdispatch.com/
+
