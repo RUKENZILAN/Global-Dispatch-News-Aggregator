@@ -47,7 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
         { name: 'DW', url: 'https://rss.dw.com/rdf/rss-en-all', class: 'dw' }
     ];
 
-   const CUSTOM_PROXY = "https://my-cors-proxy.ruken-zilan.workers.dev//?url=";
+   const CUSTOM_PROXY = "https://globaldispatchnewsaggregator.ruken-zilan.workers.dev/?url=";
 
     let allNewsItems = [];
     let currentFilter = 'all';
