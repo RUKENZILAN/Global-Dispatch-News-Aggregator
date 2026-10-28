@@ -9,7 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sunIcon = document.getElementById('sun-icon');
     
     const savedTheme = localStorage.getItem('theme');
-    
+
     if (savedTheme === 'dark') {
         document.documentElement.setAttribute('data-theme', 'dark');
         if (moonIcon) moonIcon.style.display = 'none';
@@ -44,8 +44,10 @@ document.addEventListener('DOMContentLoaded', () => {
         { name: 'El Mundo', url: 'https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml', class: 'el-mundo' },
         { name: 'NYT', url: 'https://rss.nytimes.com/services/xml/rss/nyt/World.xml', class: 'nyt' },
         { name: 'Al Jazeera', url: 'https://www.aljazeera.com/xml/rss/all.xml', class: 'al-jazeera' },
-        { name: 'DW', url: 'https://rss.dw.com/xml/rss-en-all', class: 'dw' }
+        { name: 'DW', url: 'https://rss.dw.com/rdf/rss-en-all', class: 'dw' }
     ];
+
+   const CUSTOM_PROXY = "https://my-cors-proxy.ruken-zilan.workers.dev//?url=";
 
     let allNewsItems = [];
     let currentFilter = 'all';
@@ -54,35 +56,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const statusMessage = document.getElementById('status-message');
     const filterBtns = document.querySelectorAll('.filter-btn');
 
-    // Dual-proxy Fallback Fetch Function
+    // Kendi Worker Proxy'niz Üzerinden Kesintisiz Fetch
     async function fetchSingleFeed(source) {
-        let xmlText = '';
-
-        // 1. Try Primary Proxy: corsproxy.io
         try {
-            const res = await fetch(`https://corsproxy.io/?${encodeURIComponent(source.url)}`);
-            if (res.ok) xmlText = await res.text();
-        } catch (e) {
-            console.warn(`Primary proxy failed for ${source.name}, attempting fallback...`);
-        }
+            const res = await fetch(`${CUSTOM_PROXY}${encodeURIComponent(source.url)}`);
+            if (!res.ok) return [];
 
-        // 2. Try Fallback Proxy: allorigins.win
-        if (!xmlText) {
-            try {
-                const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(source.url)}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    xmlText = data.contents || '';
-                }
-            } catch (e) {
-                console.error(`Both proxies failed for ${source.name}:`, e);
-                return [];
-            }
-        }
-
-        if (!xmlText) return [];
-
-        try {
+            const xmlText = await res.text();
             const parser = new DOMParser();
             const xmlDoc = parser.parseFromString(xmlText, "text/xml");
             
@@ -125,7 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             return parsedItems;
         } catch (err) {
-            console.error(`Failed to parse XML for ${source.name}:`, err);
+            console.error(`Failed to fetch/parse XML for ${source.name}:`, err);
             return [];
         }
     }
@@ -245,7 +225,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             }
         });
-   
     });
 
     fetchNews();
