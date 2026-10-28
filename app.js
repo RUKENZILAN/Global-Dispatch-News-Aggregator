@@ -1,5 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
-    // Set current year in footer
+    // Current year in footer
     const yearEl = document.getElementById('current-year');
     if (yearEl) yearEl.textContent = new Date().getFullYear();
 
@@ -8,7 +8,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const moonIcon = document.getElementById('moon-icon');
     const sunIcon = document.getElementById('sun-icon');
     
-    // Check for saved theme or system preference
     const savedTheme = localStorage.getItem('theme');
     
     if (savedTheme === 'dark') {
@@ -38,7 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // News Data Sources (HTTPS & Updated URLs)
+    // Active RSS Sources
     const RSS_SOURCES = [
         { name: 'BBC News', url: 'https://feeds.bbci.co.uk/news/world/rss.xml', class: 'bbc' },
         { name: 'CNN', url: 'https://rss.cnn.com/rss/edition_world.rss', class: 'cnn' },
@@ -55,29 +54,53 @@ document.addEventListener('DOMContentLoaded', () => {
     const statusMessage = document.getElementById('status-message');
     const filterBtns = document.querySelectorAll('.filter-btn');
 
-    // Fetch feed using AllOrigins XML Parser
+    // Dual-proxy Fallback Fetch Function
     async function fetchSingleFeed(source) {
+        let xmlText = '';
+
+        // 1. Try Primary Proxy: corsproxy.io
         try {
-            const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(source.url)}`;
-            const response = await fetch(proxyUrl);
-            const data = await response.json();
+            const res = await fetch(`https://corsproxy.io/?${encodeURIComponent(source.url)}`);
+            if (res.ok) xmlText = await res.text();
+        } catch (e) {
+            console.warn(`Primary proxy failed for ${source.name}, attempting fallback...`);
+        }
 
-            if (!data.contents) return [];
+        // 2. Try Fallback Proxy: allorigins.win
+        if (!xmlText) {
+            try {
+                const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(source.url)}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    xmlText = data.contents || '';
+                }
+            } catch (e) {
+                console.error(`Both proxies failed for ${source.name}:`, e);
+                return [];
+            }
+        }
 
+        if (!xmlText) return [];
+
+        try {
             const parser = new DOMParser();
-            const xmlDoc = parser.parseFromString(data.contents, "text/xml");
-            const items = xmlDoc.querySelectorAll("item");
+            const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+            
+            // Query both RSS <item> and Atom <entry> tags
+            let items = xmlDoc.querySelectorAll("item");
+            if (items.length === 0) items = xmlDoc.querySelectorAll("entry");
 
             const parsedItems = [];
             items.forEach((item, index) => {
-                if (index >= 12) return; // Limit items per source
+                if (index >= 12) return;
 
                 const title = item.querySelector("title")?.textContent || '';
-                const link = item.querySelector("link")?.textContent || '#';
-                const pubDateStr = item.querySelector("pubDate")?.textContent || '';
-                let description = item.querySelector("description")?.textContent || '';
+                const linkEl = item.querySelector("link");
+                const link = linkEl?.getAttribute("href") || linkEl?.textContent || '#';
+                
+                const pubDateStr = item.querySelector("pubDate")?.textContent || item.querySelector("published")?.textContent || item.querySelector("updated")?.textContent || '';
+                let description = item.querySelector("description")?.textContent || item.querySelector("summary")?.textContent || '';
 
-                // Extract image URL from XML tags or description HTML
                 let imageUrl = '';
                 const mediaContent = item.getElementsByTagName("media:content")[0] || item.getElementsByTagName("media:thumbnail")[0];
                 if (mediaContent && mediaContent.getAttribute("url")) {
@@ -87,25 +110,27 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (imgMatch) imageUrl = imgMatch[1];
                 }
 
-                parsedItems.push({
-                    title,
-                    link,
-                    description,
-                    pubDate: pubDateStr ? new Date(pubDateStr) : new Date(),
-                    sourceName: source.name,
-                    sourceClass: source.class,
-                    imageUrl
-                });
+                if (title) {
+                    parsedItems.push({
+                        title,
+                        link,
+                        description,
+                        pubDate: pubDateStr ? new Date(pubDateStr) : new Date(),
+                        sourceName: source.name,
+                        sourceClass: source.class,
+                        imageUrl
+                    });
+                }
             });
 
             return parsedItems;
         } catch (err) {
-            console.error(`Failed to fetch ${source.name}:`, err);
+            console.error(`Failed to parse XML for ${source.name}:`, err);
             return [];
         }
     }
 
-    // Fetch all feeds
+    // Fetch All
     async function fetchNews() {
         try {
             if (statusMessage) {
@@ -116,7 +141,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const fetchPromises = RSS_SOURCES.map(source => fetchSingleFeed(source));
             const results = await Promise.all(fetchPromises);
 
-            // Flatten array and sort by date (newest first)
             allNewsItems = results.flat().sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate));
 
             if (allNewsItems.length === 0) {
@@ -132,7 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Render news cards
+    // Render Cards
     function renderNews(items) {
         if (!grid) return;
         grid.innerHTML = '';
@@ -150,17 +174,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.target = '_blank';
                 card.rel = 'noopener noreferrer';
 
-                // Clean description HTML tags
                 let cleanDesc = item.description.replace(/<[^>]*>?/gm, '').trim();
                 if (cleanDesc.length > 140) {
                     cleanDesc = cleanDesc.substring(0, 140) + '...';
                 }
 
-                // Format date
                 const dateObj = new Date(item.pubDate);
                 const timeAgo = getTimeAgo(dateObj);
 
-                // Construct Image HTML
                 let imageHtml = item.imageUrl 
                     ? `<img src="${item.imageUrl}" alt="News image" class="card-img" loading="lazy" onerror="this.parentElement.innerHTML='<div class=\\'no-image-placeholder\\'>${item.sourceName}</div>'">`
                     : `<div class="no-image-placeholder">${item.sourceName}</div>`;
@@ -187,7 +208,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Helper: Time Ago format
     function getTimeAgo(date) {
         if (isNaN(date.getTime())) return "Recently";
         const seconds = Math.floor((new Date() - date) / 1000);
@@ -199,7 +219,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return Math.floor(interval / 24) + " days ago";
     }
 
-    // Filter Apply Helper
     function applyCurrentFilter() {
         if (currentFilter === 'all') {
             renderNews(allNewsItems);
@@ -209,7 +228,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Filtering Event Listeners
     filterBtns.forEach(btn => {
         btn.addEventListener('click', () => {
             filterBtns.forEach(b => b.classList.remove('active'));
@@ -229,9 +247,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Initial Fetch
     fetchNews();
-
-    // Auto-refresh every 3 minutes (180,000 ms)
     setInterval(fetchNews, 180000);
 });
