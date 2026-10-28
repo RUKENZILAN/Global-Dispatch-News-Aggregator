@@ -245,6 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             }
         });
+   
     });
 
     fetchNews();
