@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sunIcon = document.getElementById('sun-icon');
     
     const savedTheme = localStorage.getItem('theme');
+
     
     if (savedTheme === 'dark') {
         document.documentElement.setAttribute('data-theme', 'dark');
